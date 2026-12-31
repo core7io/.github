@@ -1,0 +1,55 @@
+# Tests the shared CI policy in ci/, and shows how a repository calls it.
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+  checks: read
+
+concurrency:
+  # A draft's run has its own group, so it can't cancel the run that marking it ready starts.
+  group: check-${{ github.ref }}-${{ github.event.pull_request.draft && 'draft' || 'ready' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  select:
+    name: Select tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.select.outputs.run }}
+      check: ${{ steps.select.outputs.check }}
+    steps:
+      # Only this repository needs the checkout, to test the actions as they are in the change.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: select
+        uses: ./ci/select
+
+  test:
+    name: Test
+    needs: select
+    if: ${{ !cancelled() && (needs.select.result != 'success' || needs.select.outputs.run == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: python3 -I ci/test_policy.py
+
+  gate:
+    name: ${{ needs.select.outputs.check || 'Gate' }}
+    needs: [select, test]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./ci/gate
+        with:
+          needs: ${{ toJSON(needs) }}

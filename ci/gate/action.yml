@@ -1,0 +1,17 @@
+name: Gate
+description: Fail unless every selected test job passed
+inputs:
+  needs:
+    description: The calling job's needs, as JSON
+    required: true
+  selector:
+    description: The ID of the job that ran the select action
+    default: select
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        NEEDS: ${{ inputs.needs }}
+        SELECTOR: ${{ inputs.selector }}
+      run: python3 -I "$GITHUB_ACTION_PATH/../policy.py" gate
