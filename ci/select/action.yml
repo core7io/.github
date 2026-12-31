@@ -1,0 +1,30 @@
+name: Select tests
+description: Decide whether a change needs the repository's tests
+inputs:
+  docs:
+    description: >-
+      Extra path patterns for documentation that no test reads, one per line. A line starting
+      with ! says the matching files do need tests. The last matching line decides.
+    default: ""
+  token:
+    description: Reads the pull request, its files and its checks
+    default: ${{ github.token }}
+outputs:
+  run:
+    description: "true when the tests should run"
+    value: ${{ steps.select.outputs.run }}
+  reason:
+    description: Why
+    value: ${{ steps.select.outputs.reason }}
+  check:
+    description: The name for the gate job
+    value: ${{ steps.select.outputs.check }}
+runs:
+  using: composite
+  steps:
+    - id: select
+      shell: bash
+      env:
+        TOKEN: ${{ inputs.token }}
+        DOCS: ${{ inputs.docs }}
+      run: python3 -I "$GITHUB_ACTION_PATH/../policy.py" select
